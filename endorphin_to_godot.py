@@ -1,69 +1,73 @@
-
 import bpy
 
 ARM = bpy.context.object
 assert ARM and ARM.type == "ARMATURE", "Select your Armature in Object Mode"
 A = ARM.data
 
-
+# --- Rename map: Endorphin -> Godot Humanoid friendly ---
 MAP = {
-    #Spine chain,also keeping lowercase for spine/chest as Godot accepts these i guess?
-    "LowerSpineJoint":   "Spine",        #Will be child of Hips
-    "MiddleSpineJoint":  "Spine1",       #Will be child of Spine
-    "UpperSpineJoint":   "Spine2",       #Will be child of Spine1 (this becomes UpperChest in Godot)
-    "LowerNeckJoint":    "Neck",         #Will be child of Spine2
-    "UpperNeckJoint":    "Head",         #Will be child of Neck
-    "UpperNeckEndJoint": "HeadTop_End",  #Optional end bone
+    # Spine/neck/head
+    "LowerSpineJoint":   "spine",
+    "MiddleSpineJoint":  "chest",
+    "UpperSpineJoint":   "upper_chest",
+    "LowerNeckJoint":    "neck",
+    "UpperNeckJoint":    "head",
+    "UpperNeckEndJoint": "head_end",
     
-    #Right arm
-    "RightClavicleJoint":      "RightShoulder",
-    "RightShoulderJoint":      "RightArm",
-    "RightElbowJoint":         "RightForeArm",
-    "RightWristJoint":         "RightHand",
-    "RightFingersJoint":       "RightHandMiddle1",
-    "RightFingersEndJoint":    "RightHandMiddle4",
+    # Right arm
+    "RightClavicleJoint":      "right_shoulder",
+    "RightShoulderJoint":      "right_upper_arm",
+    "RightElbowJoint":         "right_lower_arm",
+    "RightWristJoint":         "right_hand",
+    "RightFingersJoint":       "right_hand_fingers",
+    "RightFingersEndJoint":    "right_hand_fingers_end",
     
-    #Left arm
-    "LeftClavicleJoint":       "LeftShoulder",
-    "LeftShoulderJoint":       "LeftArm",
-    "LeftElbowJoint":          "LeftForeArm",
-    "LeftWristJoint":          "LeftHand",
-    "LeftFingersJoint":        "LeftHandMiddle1",
-    "LeftFingersEndJoint":     "LeftHandMiddle4",
+    # Left arm
+    "LeftClavicleJoint":       "left_shoulder",
+    "LeftShoulderJoint":       "left_upper_arm",
+    "LeftElbowJoint":          "left_lower_arm",
+    "LeftWristJoint":          "left_hand",
+    "LeftFingersJoint":        "left_hand_fingers",
+    "LeftFingersEndJoint":     "left_hand_fingers_end",
     
-    #Right leg
-    "RightHipJoint":     "RightUpLeg",
-    "RightKneeJoint":    "RightLeg",
+    # Right leg - Using CamelCase for Godot compatibility
+    "RightHipJoint":     "RightUpperLeg",
+    "RightKneeJoint":    "RightLowerLeg",
     "RightAnkleJoint":   "RightFoot",
-    "RightToesJoint":    "RightToeBase",
-    "RightToesEndJoint": "RightToe_End",
+    "RightToesJoint":    "RightToes",
+    "RightToesEndJoint": "RightToesEnd",
     
-    #Left leg
-    "LeftHipJoint":      "LeftUpLeg",
-    "LeftKneeJoint":     "LeftLeg",
+    # Left leg - Using CamelCase for Godot compatibility
+    "LeftHipJoint":      "LeftUpperLeg",
+    "LeftKneeJoint":     "LeftLowerLeg",
     "LeftAnkleJoint":    "LeftFoot",
-    "LeftToesJoint":     "LeftToeBase",
-    "LeftToesEndJoint":  "LeftToe_End",
+    "LeftToesJoint":     "LeftToes",
+    "LeftToesEndJoint":  "LeftToesEnd",
 }
 
 HELPER_PREFIXES = ("RightForearmTwistJoint", "LeftForearmTwistJoint",
                    "RightMidFootJoint", "LeftMidFootJoint")
 
-#Rename all bones first
-print("Renaming bones to Mixamo kind of naming...")
+# Step 1: Rename all bones first
+print("Step 1: Renaming bones...")
 for b in A.bones:
     if b.name in MAP:
         old_name = b.name
         b.name = MAP[b.name]
         print(f"  Renamed: {old_name} -> {b.name}")
 
-#Delete helper bones
-print("\n Removing helper bones...")
+# Step 2: Delete helper bones
+print("\nStep 2: Removing helper bones...")
 to_delete = []
 for b in A.bones:
     if any(b.name.startswith(p) for p in HELPER_PREFIXES):
         to_delete.append(b.name)
         print(f"  Marking for deletion: {b.name}")
+    # Only delete specific end joints we don't need
+    if b.name in ["head_end", "RightToesEnd", "LeftToesEnd", 
+                  "right_hand_fingers_end", "left_hand_fingers_end"]:
+        to_delete.append(b.name)
+        print(f"  Marking end joint for deletion: {b.name}")
 
 bpy.ops.object.mode_set(mode='EDIT')
 for n in set(to_delete):
@@ -71,201 +75,136 @@ for n in set(to_delete):
         A.edit_bones.remove(A.edit_bones[n])
 bpy.ops.object.mode_set(mode='OBJECT')
 
-print("\n Creating Hips and fixing hierarchy...")
+# Step 3: Create hips bone and properly parent everything
+print("\nStep 3: Creating hips and fixing hierarchy...")
 bpy.ops.object.mode_set(mode='EDIT')
 eb = A.edit_bones
 
-#Create or find Hips
-if "Hips" not in eb:
-    print("  Creating Hips bone...")
-    spine = eb.get("Spine")
+# Check if hips exists, if not create it
+if "hips" not in eb:
+    print("  Creating hips bone...")
+    spine = eb.get("spine")
     
     if spine:
-        #Create Hips bone
-        hips = eb.new("Hips")
+        # Create hips bone
+        hips = eb.new("hips")
         
-        #Position hips at spine base
+        # Position hips slightly below spine
         hips.head = spine.head.copy()
-        hips.head.z -= 0.05
+        hips.head.z -= 0.05  # Slightly lower than spine
         hips.tail = spine.head.copy()
         hips.tail.z += 0.05
         
-        #Store original spine parent
+        # Store original spine parent
         old_spine_parent = spine.parent
         
-        #Make spine a child of hips
+        # Make spine a child of hips
         spine.parent = hips
         
-        #Set hips parent to root
-        hips.parent = old_spine_parent
+        # Set hips parent to whatever spine's parent was
+        if old_spine_parent:
+            hips.parent = old_spine_parent
     else:
-        print("  ERROR: No Spine bone found")
+        print("  WARNING: No spine bone found!")
 else:
-    hips = eb.get("Hips")
+    hips = eb.get("hips")
     print("  Hips already exists")
 
-
+# Step 4: Fix leg hierarchy - CRITICAL for Godot detection!
 if hips:
-    
-    spine = eb.get("Spine")
-    spine1 = eb.get("Spine1")
-    spine2 = eb.get("Spine2")  #UpperChest in Godot
-    neck = eb.get("Neck")
-    head = eb.get("Head")
-    
-    #spine chain
-    if spine:
-        spine.parent = hips
-        print("    Spine -> Hips")
-    
-    if spine1 and spine:
-        spine1.parent = spine
-        spine1.use_connect = True
-        print("    Spine1 -> Spine")
-    
-    if spine2 and spine1:
-        spine2.parent = spine1
-        spine2.use_connect = True
-        print("    Spine2 -> Spine1 (this is UpperChest)")
-    
-    
-    if neck and spine2:
-        neck.parent = spine2
-        neck.use_connect = False  
-        print("    Neck -> Spine2")
-    elif neck and spine1:
-       
-        neck.parent = spine1
-        print("    Neck -> Spine1 (fallback)")
-    
-    if head and neck:
-        head.parent = neck
-        head.use_connect = True
-        print("    Head -> Neck")
-    
-    
-    print("\n  Fixing shoulder hierarchy (CRITICAL for UpperChest)...")
-    
-    # Right shoulder chain
-    right_shoulder = eb.get("RightShoulder")
-    right_arm = eb.get("RightArm")
-    right_forearm = eb.get("RightForeArm")
-    right_hand = eb.get("RightHand")
-    
-    if right_shoulder and spine2:
-        right_shoulder.parent = spine2  
-        right_shoulder.use_connect = False
-        print("    RightShoulder -> Spine2 (UpperChest)")
-    elif right_shoulder and spine1:
-        right_shoulder.parent = spine1  
-        print("    RightShoulder -> Spine1 (fallback)")
-    
-    if right_arm and right_shoulder:
-        right_arm.parent = right_shoulder
-        right_arm.use_connect = False 
-        print("    RightArm -> RightShoulder")
-    
-    if right_forearm and right_arm:
-        right_forearm.parent = right_arm
-        right_forearm.use_connect = True
-        print("    RightForeArm -> RightArm")
-    
-    if right_hand and right_forearm:
-        right_hand.parent = right_forearm
-        right_hand.use_connect = True
-        print("    RightHand -> RightForeArm")
-    
-    # Left shoulder chain
-    left_shoulder = eb.get("LeftShoulder")
-    left_arm = eb.get("LeftArm")
-    left_forearm = eb.get("LeftForeArm")
-    left_hand = eb.get("LeftHand")
-    
-    if left_shoulder and spine2:
-        left_shoulder.parent = spine2  
-        left_shoulder.use_connect = False
-        print("    LeftShoulder -> Spine2 (UpperChest)")
-    elif left_shoulder and spine1:
-        left_shoulder.parent = spine1  # Fallback
-        print("    LeftShoulder -> Spine1 (fallback)")
-    
-    if left_arm and left_shoulder:
-        left_arm.parent = left_shoulder
-        left_arm.use_connect = False
-        print("    LeftArm -> LeftShoulder")
-    
-    if left_forearm and left_arm:
-        left_forearm.parent = left_arm
-        left_forearm.use_connect = True
-        print("    LeftForeArm -> LeftArm")
-    
-    if left_hand and left_forearm:
-        left_hand.parent = left_forearm
-        left_hand.use_connect = True
-        print("    LeftHand -> LeftForeArm")
-    
-    #Fix leg hierarchy
     print("\n  Fixing leg hierarchy...")
     
     # Right leg chain
-    right_upleg = eb.get("RightUpLeg")
-    right_leg = eb.get("RightLeg")
+    right_upper = eb.get("RightUpperLeg")
+    if right_upper:
+        print(f"    Setting RightUpperLeg parent to hips")
+        right_upper.parent = hips
+        
+        # Optionally adjust position to be anatomically correct
+        right_upper.head.x = abs(right_upper.head.x)  # Ensure it's on the right side
+    
+    # Left leg chain  
+    left_upper = eb.get("LeftUpperLeg")
+    if left_upper:
+        print(f"    Setting LeftUpperLeg parent to hips")
+        left_upper.parent = hips
+        
+        # Optionally adjust position to be anatomically correct
+        left_upper.head.x = -abs(left_upper.head.x)  # Ensure it's on the left side
+    
+    # Step 5: Ensure proper bone chain connections
+    print("\n  Verifying bone chains...")
+    
+    # Right leg chain verification
+    right_lower = eb.get("RightLowerLeg")
     right_foot = eb.get("RightFoot")
-    right_toebase = eb.get("RightToeBase")
+    right_toes = eb.get("RightToes")
     
-    if right_upleg and hips:
-        right_upleg.parent = hips
-        right_upleg.use_connect = False
-        print("    RightUpLeg -> Hips")
+    if right_upper and right_lower:
+        right_lower.parent = right_upper
+        right_lower.use_connect = True  # Connect to parent for clean chain
+        print("    Connected RightLowerLeg to RightUpperLeg")
     
-    if right_leg and right_upleg:
-        right_leg.parent = right_upleg
-        right_leg.use_connect = True
-        print("    RightLeg -> RightUpLeg")
-    
-    if right_foot and right_leg:
-        right_foot.parent = right_leg
+    if right_lower and right_foot:
+        right_foot.parent = right_lower
         right_foot.use_connect = True
-        print("    RightFoot -> RightLeg")
+        print("    Connected RightFoot to RightLowerLeg")
     
-    if right_toebase and right_foot:
-        right_toebase.parent = right_foot
-        right_toebase.use_connect = False
-        print("    RightToeBase -> RightFoot")
+    if right_foot and right_toes:
+        right_toes.parent = right_foot
+        right_toes.use_connect = False  # Toes usually don't connect directly
+        print("    Parented RightToes to RightFoot")
     
-    # Left leg chain
-    left_upleg = eb.get("LeftUpLeg")
-    left_leg = eb.get("LeftLeg")
+    # Left leg chain verification
+    left_lower = eb.get("LeftLowerLeg")
     left_foot = eb.get("LeftFoot")
-    left_toebase = eb.get("LeftToeBase")
+    left_toes = eb.get("LeftToes")
     
-    if left_upleg and hips:
-        left_upleg.parent = hips
-        left_upleg.use_connect = False
-        print("    LeftUpLeg -> Hips")
+    if left_upper and left_lower:
+        left_lower.parent = left_upper
+        left_lower.use_connect = True
+        print("    Connected LeftLowerLeg to LeftUpperLeg")
     
-    if left_leg and left_upleg:
-        left_leg.parent = left_upleg
-        left_leg.use_connect = True
-        print("    LeftLeg -> LeftUpLeg")
-    
-    if left_foot and left_leg:
-        left_foot.parent = left_leg
+    if left_lower and left_foot:
+        left_foot.parent = left_lower
         left_foot.use_connect = True
-        print("    LeftFoot -> LeftLeg")
+        print("    Connected LeftFoot to LeftLowerLeg")
     
-    if left_toebase and left_foot:
-        left_toebase.parent = left_foot
-        left_toebase.use_connect = False
-        print("    LeftToeBase -> LeftFoot")
+    if left_foot and left_toes:
+        left_toes.parent = left_foot
+        left_toes.use_connect = False
+        print("    Parented LeftToes to LeftFoot")
 
-# Clean up any remaiining end joints
-print("\n  Cleaning up end joints...")
-end_joints = ["HeadTop_End", "RightToe_End", "LeftToe_End", "RightHandMiddle4", "LeftHandMiddle4"]
-for joint in end_joints:
-    if joint in eb:
-        eb.remove(eb[joint])
-        print(f"    Removed: {joint}")
+    # Step 6: Fix shoulder hierarchy for arms (optional but good practice)
+    print("\n  Fixing arm hierarchy...")
+    
+    chest = eb.get("chest") or eb.get("upper_chest") or spine
+    
+    # Right arm
+    right_shoulder = eb.get("right_shoulder")
+    right_upper_arm = eb.get("right_upper_arm")
+    
+    if right_shoulder and chest:
+        right_shoulder.parent = chest
+        print("    Connected right_shoulder to chest")
+    
+    if right_upper_arm and right_shoulder:
+        right_upper_arm.parent = right_shoulder
+    elif right_upper_arm and chest:
+        right_upper_arm.parent = chest
+    
+    # Left arm
+    left_shoulder = eb.get("left_shoulder")
+    left_upper_arm = eb.get("left_upper_arm")
+    
+    if left_shoulder and chest:
+        left_shoulder.parent = chest
+        print("    Connected left_shoulder to chest")
+    
+    if left_upper_arm and left_shoulder:
+        left_upper_arm.parent = left_shoulder
+    elif left_upper_arm and chest:
+        left_upper_arm.parent = chest
 
 bpy.ops.object.mode_set(mode='OBJECT')
 
